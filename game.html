@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Game - CASH OUT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body id="main-body">
+
+  <div class="topbar">
+    <a href="lobby.html" class="btn" style="background:#333; color:#fff; padding:6px 12px; font-size:12px;" data-i18n="back">← Back</a>
+    <div class="balance-pill" id="userBal">0.00 USDT</div>
+  </div>
+
+  <div class="center-stage">
+    <div id="status-text" class="status-text">等待玩家下注...</div>
+    <div id="status-sub" class="status-sub">👉 点击下方绿色按钮准备入座</div>
+    <div id="countdown" class="countdown-text" style="display:none;">3</div>
+    <h1 id="multiplier" class="multiplier" style="display:none; color:var(--blue);">1.00x</h1>
+    <div id="boom-text" class="boom-text" style="display:none;">BOOM! 💥</div>
+  </div>
+
+  <div class="seats-wrap" id="seats"></div>
+
+  <div class="action-bar">
+    <button id="main-action-btn" class="main-btn btn-bet" onclick="handleAction()">准备下注</button>
+    <div class="boost-row" id="boost-area" style="display:none;">
+      <button id="btn-b2" class="btn-boost" onclick="doBoost(2)">🔥 2x<span data-i18n="boost"></span></button>
+      <button id="btn-b5" class="btn-boost" onclick="doBoost(5)">🚀 5x<span data-i18n="boost"></span></button>
+    </div>
+  </div>
+
+<script src="app.js"></script>
+<script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const roomId = urlParams.get('room') || '10';
+  const isDemoMode = urlParams.get('demo') === '1';
+  const baseFee = parseFloat(roomId);
+
+  let ws, mySeat = -1, gameState = 'WAITING', curMulti = 1.0, myBal = 0, myBet = 0;
+
+  function connect() {
+    const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(`${protocol}${location.host}`);
+    ws.onopen = () => {
+      if (!isDemoMode && localStorage.getItem('token')) {
+        ws.send(JSON.stringify({ type: 'AUTH', token: localStorage.getItem('token'), roomId }));
+      } else {
+        ws.send(JSON.stringify({ type: 'JOIN_DEMO', roomId }));
+      }
+    };
+    ws.onmessage = (e) => {
+      const d = JSON.parse(e.data);
+      if(d.type === 'AUTH_OK') { myBal = d.user.balance; updateBalUI(); }
+      else if(d.type === 'UPDATE_BAL') { myBal = d.bal; updateBalUI(); }
+      else if(d.type === 'READY_OK') { mySeat = d.seat; myBet = baseFee; updateMainUI(); }
+      else if(d.type === 'KICKED') { showToast(i18n[currentLang].low_bal, true); setTimeout(() => window.location.href = 'me.html', 1500); }
+      else if(d.type === 'ERROR') { showToast(i18n[currentLang].low_bal, true); }
+      else if(d.type === 'TICK') {
+        gameState = d.state; curMulti = parseFloat(d.multiplier);
+        
+        const st = document.getElementById('status-text');
+        const sub = document.getElementById('status-sub');
+        const cd = document.getElementById('countdown');
+        const mul = document.getElementById('multiplier');
+        const boom = document.getElementById('boom-text');
+        
+        // 【沉浸式文字引导】
+        if(d.state === 'WAITING') {
+          st.style.display = 'block'; st.innerText = i18n[currentLang].wait;
+          sub.style.display = 'block'; sub.innerText = i18n[currentLang].wait_sub;
+          cd.style.display = 'none'; mul.style.display = 'none'; boom.style.display = 'none';
+          document.getElementById('main-body').classList.remove('shake');
+          if(mySeat !== -1) { mySeat = -1; myBet = 0; } 
+        } 
+        else if(d.state === 'COUNTDOWN') {
+          st.style.display = 'none'; sub.style.display = 'none'; mul.style.display = 'none'; boom.style.display = 'none';
+          cd.style.display = 'block'; cd.innerText = i18n[currentLang].countdown + ' ' + d.countdown;
+        } 
+        else if(d.state === 'RUNNING') {
+          st.style.display = 'none'; cd.style.display = 'none'; boom.style.display = 'none';
+          mul.style.display = 'block'; mul.innerText = d.multiplier + 'x';
+          mul.style.color = curMulti > 5 ? 'var(--gold)' : (curMulti > 2 ? '#b900ff' : 'var(--blue)');
+          
+          sub.style.display = 'block';
+          if(mySeat !== -1 && !d.seats[mySeat].escaped) sub.innerText = i18n[currentLang].running;
+          else if(mySeat !== -1 && d.seats[mySeat].escaped) sub.innerText = i18n[currentLang].escaped;
+          else sub.innerText = i18n[currentLang].watching;
+        } 
+        else if(d.state === 'CRASHED') {
+          st.style.display = 'none'; cd.style.display = 'none'; mul.style.display = 'none';
+          boom.style.display = 'block';
+          sub.style.display = 'block';
+          
+          if(mySeat !== -1 && !d.seats[mySeat].escaped) sub.innerText = i18n[currentLang].boom_sub;
+          else sub.innerText = i18n[currentLang].boom_sub_out;
+          
+          document.getElementById('main-body').classList.add('shake');
+          if(mySeat !== -1) { mySeat = -1; myBet = 0; } 
+        }
+
+        document.getElementById('seats').innerHTML = d.seats.map((s, i) => {
+          if(!s) return `<div class="seat"></div>`;
+          let cls = s.isAI ? '' : 'mine';
+          if(s.escaped) cls += ' escaped';
+          return `<div class="seat ${cls}">
+            <div class="name">${s.name.substring(0,5)}</div>
+            <div class="bet">${s.bet ? s.bet : ''}</div>
+            ${s.escaped ? `<div class="win">+${(s.bet*curMulti).toFixed(0)}</div>` : ''}
+          </div>`;
+        }).join('');
+        
+        updateMainUI();
+      }
+    };
+  }
+
+  function updateBalUI() {
+    document.getElementById('userBal').innerText = `${myBal.toFixed(2)} USDT`;
+    document.getElementById('btn-b2').disabled = myBal < myBet * 2;
+    document.getElementById('btn-b5').disabled = myBal < myBet * 5;
+  }
+
+  function updateMainUI() {
+    const mainBtn = document.getElementById('main-action-btn');
+    const boostArea = document.getElementById('boost-area');
+    
+    if(gameState === 'WAITING') {
+      boostArea.style.display = 'none';
+      if(mySeat === -1) {
+        mainBtn.className = 'main-btn btn-bet';
+        mainBtn.innerHTML = `${i18n[currentLang].ready} (${baseFee} U)`;
+        mainBtn.disabled = false;
+      } else {
+        mainBtn.className = 'main-btn btn-disabled';
+        mainBtn.innerHTML = i18n[currentLang].wait_start;
+        mainBtn.disabled = true;
+      }
+    } 
+    else if(gameState === 'RUNNING') {
+      if(mySeat !== -1) {
+        mainBtn.className = 'main-btn btn-cashout';
+        mainBtn.innerHTML = `${i18n[currentLang].escape}<br>+${(myBet * curMulti).toFixed(2)}`;
+        mainBtn.disabled = false;
+        boostArea.style.display = 'flex';
+      } else {
+        mainBtn.className = 'main-btn btn-disabled';
+        mainBtn.innerHTML = i18n[currentLang].watching;
+        mainBtn.disabled = true;
+        boostArea.style.display = 'none';
+      }
+    }
+    else {
+      mainBtn.className = 'main-btn btn-disabled';
+      mainBtn.innerHTML = gameState === 'CRASHED' ? i18n[currentLang].boom : i18n[currentLang].countdown;
+      mainBtn.disabled = true;
+      boostArea.style.display = 'none';
+    }
+  }
+
+  function handleAction() {
+    if(gameState === 'WAITING' && mySeat === -1) {
+      ws.send(JSON.stringify({ type: 'READY' }));
+    } 
+    else if(gameState === 'RUNNING' && mySeat !== -1) {
+      ws.send(JSON.stringify({ type: 'ESCAPE' }));
+      mySeat = -1; updateMainUI();
+    }
+  }
+
+  function doBoost(m) {
+    if(gameState !== 'RUNNING' || mySeat === -1 || myBal < myBet * m) return;
+    ws.send(JSON.stringify({ type: 'BOOST', mult: m }));
+    myBet += baseFee * m;
+  }
+
+  setInterval(() => {
+    if(gameState === 'RUNNING' && mySeat !== -1) {
+      document.getElementById('main-action-btn').innerHTML = `${i18n[currentLang].escape}<br>+${(myBet * curMulti).toFixed(2)}`;
+    }
+  }, 50);
+
+  connect();
+</script>
+</body>
+</html>

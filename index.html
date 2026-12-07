@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CASH OUT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body style="display:flex; justify-content:center; align-items:center;">
+
+<div id="lang-modal" class="modal">
+  <div class="modal-box">
+    <h2 style="color:var(--blue); margin-bottom:20px;">Select Language / 选择语言</h2>
+    <div class="lang-card" onclick="selectLang('zh')">🇨🇳 简体中文</div>
+    <div class="lang-card" onclick="selectLang('en')">🇬🇧 English</div>
+  </div>
+</div>
+
+<div id="guide-modal" class="modal hidden">
+  <div class="modal-box" style="border-color:var(--gold);">
+    <h2 style="color:var(--gold); margin-bottom:20px;" data-i18n="guide">3步学会立刻撤离</h2>
+    <div style="text-align:left; margin-bottom:20px; font-size:14px; line-height:1.6;">
+      <div style="margin-bottom:15px;" data-i18n="g1">① 点击准备扣除底注。</div>
+      <div style="margin-bottom:15px;" data-i18n="g2">② 看倍率狂飙！</div>
+      <div data-i18n="g3">③ 爆炸前点击撤离落袋为安！</div>
+    </div>
+    <button class="btn btn-green" style="width:100%; margin-bottom:10px; font-size:18px; padding:15px;" onclick="startMode('demo')" data-i18n="demo">免费试玩</button>
+    <button class="btn btn-gold" style="width:100%; font-size:18px; padding:15px;" onclick="showAuth()" data-i18n="real">真实游戏</button>
+  </div>
+</div>
+
+<div id="auth-modal" class="modal hidden">
+  <div class="modal-box">
+    <h2 style="color:var(--blue); margin-bottom:20px;">Login / Register</h2>
+    <input class="input" id="user" data-i18n-placeholder="user" placeholder="用户名">
+    <input class="input" id="pass" type="password" data-i18n-placeholder="pass" placeholder="密码">
+    <button class="btn btn-blue" style="width:100%; margin-bottom:10px; padding:15px;" onclick="doAuth('login')" data-i18n="login">登录</button>
+    <button class="btn btn-gold" style="width:100%; padding:15px;" onclick="doAuth('register')" data-i18n="reg">注册</button>
+    <button class="btn" style="width:100%; background:none; color:#aaa; margin-top:15px;" onclick="document.getElementById('auth-modal').classList.add('hidden')" data-i18n="back">返回</button>
+  </div>
+</div>
+
+<div style="text-align:center;">
+  <h1 style="color:#fff; font-size:3rem; font-weight:900; letter-spacing:5px; text-shadow:0 0 20px var(--blue);">CASH OUT</h1>
+</div>
+
+<script src="app.js"></script>
+<script>
+  function selectLang(l) {
+    setLang(l);
+    document.getElementById('lang-modal').classList.add('hidden');
+    document.getElementById('guide-modal').classList.remove('hidden');
+  }
+  function startMode(mode) {
+    if(mode === 'demo') window.location.href = 'lobby.html?demo=1';
+    else showAuth();
+  }
+  function showAuth() {
+    document.getElementById('guide-modal').classList.add('hidden');
+    document.getElementById('auth-modal').classList.remove('hidden');
+  }
+  async function doAuth(type) {
+    const u = document.getElementById('user').value.trim();
+    const p = document.getElementById('pass').value.trim();
+    if(!u || !p) return showToast(i18n[currentLang].tip_u, true);
+    
+    const res = await api('/' + type, 'POST', { username: u, password: p });
+    if(res.token) {
+      localStorage.setItem('token', res.token);
+      window.location.href = 'lobby.html';
+    } else if(res.success) {
+      showToast("Success! Please Login.");
+    } else {
+      showToast(res.error || "Error", true);
+    }
+  }
+</script>
+</body>
+</html>
