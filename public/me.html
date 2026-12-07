@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Profile - CASH OUT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="lobby.html" class="btn" style="background:#333; color:#fff; padding:8px 15px;" data-i18n="back">← Back</a>
+    <div class="logo">Profile</div>
+  </div>
+
+  <div style="max-width:500px; margin: 20px auto; padding: 20px; width: 100%;">
+    <div style="background:var(--panel); padding:20px; border-radius:12px; margin-bottom:20px; display:flex; justify-content:space-between;">
+      <div>
+        <div style="color:#aaa; font-size:12px;" data-i18n="bal">Balance</div>
+        <div id="meBal" style="color:var(--blue); font-size:20px; font-weight:bold;">0.00</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="color:#aaa; font-size:12px;" data-i18n="profit">Profit</div>
+        <div id="meProfit" style="color:var(--green); font-size:20px; font-weight:bold;">0.00</div>
+      </div>
+    </div>
+
+    <button class="btn btn-blue" style="width:100%; margin-bottom:15px; padding:15px; font-size:16px;" onclick="tgJump()" data-i18n="deposit">Deposit</button>
+    
+    <h3 style="color:#fff; margin-bottom:10px;" data-i18n="withdraw">Withdraw Profit</h3>
+    <input class="input" id="wAddr" data-i18n-placeholder="withdraw_placeholder" placeholder="TRC20 Address">
+    <input class="input" id="wAmt" type="number" data-i18n-placeholder="amount_placeholder" placeholder="Amount">
+    <button class="btn btn-gold" style="width:100%; margin-bottom:20px; padding:15px; font-size:16px;" onclick="submitWithdraw()" data-i18n="submit">Submit Request</button>
+
+    <hr style="border-color:#333; margin-bottom:20px;">
+    
+    <button class="btn" style="width:100%; margin-bottom:15px; padding:15px; background:#229ED9; color:#fff;" onclick="tgJump()" data-i18n="tg">Contact TG Support</button>
+    <button class="btn" style="width:100%; padding:15px; background:#b900ff; color:#fff;" onclick="tgJump()" data-i18n="agent">Apply Agent</button>
+  </div>
+
+<script src="app.js"></script>
+<script>
+  async function load() {
+    const u = await api('/user/info');
+    if(u.username) {
+      document.getElementById('meBal').innerText = u.balance.toFixed(2);
+      document.getElementById('meProfit').innerText = u.profit.toFixed(2);
+    }
+  }
+  load();
+
+  async function submitWithdraw() {
+    const amt = parseFloat(document.getElementById('wAmt').value);
+    const addr = document.getElementById('wAddr').value.trim();
+    if(!amt || !addr) return showToast(i18n[currentLang].low_bal, true);
+    
+    const res = await api('/user/withdraw', 'POST', { amount: amt, address: addr });
+    if(res.success) {
+      showToast("Success!");
+      load();
+    } else {
+      showToast(res.error, true);
+    }
+  }
+</script>
+</body>
+</html>
